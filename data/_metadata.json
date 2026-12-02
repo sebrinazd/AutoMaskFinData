@@ -1,0 +1,71 @@
+{
+    "tables": {
+        "hotel_guests_data": {
+            "primary_key": "billing_address",
+            "columns": {
+                "guest_email": {
+                    "pii": true,
+                    "sdtype": "email",
+                    "range_is_nullable": false
+                },
+                "has_rewards": {
+                    "sdtype": "categorical",
+                    "range_is_nullable": false,
+                    "range_values": [
+                        false,
+                        true
+                    ],
+                    "high_cardinality": false
+                },
+                "room_type": {
+                    "sdtype": "categorical",
+                    "range_is_nullable": false,
+                    "range_values": [
+                        "BASIC",
+                        "SUITE",
+                        "DELUXE"
+                    ],
+                    "high_cardinality": false
+                },
+                "amenities_fee": {
+                    "sdtype": "numerical",
+                    "range_is_nullable": true,
+                    "range_min": 0.0,
+                    "range_max": 47.47884793240972,
+                    "decimal_places": 15
+                },
+                "checkin_date": {
+                    "datetime_format": "%d %b %Y",
+                    "sdtype": "datetime",
+                    "range_is_nullable": false,
+                    "range_min": "12 Jun 2019",
+                    "range_max": "20 Jul 2021"
+                },
+                "checkout_date": {
+                    "datetime_format": "%d %b %Y",
+                    "sdtype": "datetime",
+                    "range_is_nullable": true,
+                    "range_min": "11 Aug 2019",
+                    "range_max": "12 Jun 2021"
+                },
+                "room_rate": {
+                    "sdtype": "numerical",
+                    "range_is_nullable": false,
+                    "range_min": 83.8,
+                    "range_max": 345.4597487066146,
+                    "decimal_places": 15
+                },
+                "billing_address": {
+                    "sdtype": "address"
+                },
+                "credit_card_number": {
+                    "pii": true,
+                    "sdtype": "credit_card_number",
+                    "range_is_nullable": false
+                }
+            }
+        }
+    },
+    "relationships": [],
+    "METADATA_SPEC_VERSION": "V2"
+}
