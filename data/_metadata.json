@@ -1,42 +1,51 @@
 {
     "tables": {
         "Sheet1": {
+            "primary_key": "\u7d22\u5f15",
             "columns": {
                 "\u7d22\u5f15": {
-                    "sdtype": "numerical"
+                    "sdtype": "id"
                 },
                 "\u65e5\u671f\u65f6\u95f4": {
-                    "sdtype": "datetime"
+                    "sdtype": "datetime",
+                    "range_is_nullable": false,
+                    "range_min": "2020-03-01 02:39:00",
+                    "range_max": "2020-03-17 18:18:00"
                 },
                 "\u8d26\u6237\u5f52\u5c5e": {
                     "sdtype": "categorical",
                     "range_is_nullable": false,
                     "range_values": [
-                        "\u4e8b\u4e1a\u90e8\u8d26\u6237",
-                        "\u96c6\u56e2\u8d26\u6237"
+                        "\u4e8b\u4e1a\u90e8\u8d26\u6237"
                     ],
                     "high_cardinality": false
                 },
                 "\u8d26\u6237": {
-                    "sdtype": "categorical"
+                    "sdtype": "categorical",
+                    "range_is_nullable": false,
+                    "range_values": [
+                        "\u4e2d\u884c390144494419"
+                    ],
+                    "high_cardinality": false
                 },
                 "\u8d44\u91d1\u6d41\u5165": {
                     "sdtype": "numerical",
                     "range_is_nullable": false,
                     "range_min": 0.0,
-                    "range_max": 9661736.86,
-                    "decimal_places": 2
+                    "range_max": 5000000.0,
+                    "decimal_places": 15
                 },
                 "\u8d44\u91d1\u6d41\u51fa": {
                     "sdtype": "numerical",
                     "range_is_nullable": false,
                     "range_min": 0.0,
-                    "range_max": 9000000.0,
-                    "decimal_places": 2
+                    "range_max": 8000000.0,
+                    "decimal_places": 15
                 },
                 "\u5bf9\u65b9\u5355\u4f4d\u540d\u79f0": {
-                    "sdtype": "company",
-                    "pii": true
+                    "sdtype": "categorical",
+                    "range_is_nullable": false,
+                    "high_cardinality": true
                 }
             }
         }
