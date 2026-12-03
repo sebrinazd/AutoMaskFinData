@@ -14,14 +14,9 @@
 - [三步工作流](#三步工作流)
 - [目录结构](#目录结构)
 - [快速开始](#快速开始)
-- [交互式确认：Y / E / N](#交互式确认y--e--n)
-- [命令行参数](#命令行参数)
 - [输出文件说明](#输出文件说明)
-- [第 2 步的正确姿势：怎么让 AI 基于脱敏副本写代码](#第-2-步的正确姿势怎么让-ai-基于脱敏副本写代码)
-- [元数据自动修正了什么](#元数据自动修正了什么)
 - [常见问题](#常见问题)
 - [安全与合规提醒](#安全与合规提醒)
-- [附录：requirements.txt](#附录requirementstxt)
 
 ---
 
@@ -78,32 +73,17 @@
     └── _metadata.json               # 字段元数据（脚本生成，可手工编辑）
 ```
 
-> ⚠️ `data/` 下的真实数据文件**不要提交到 Git**。建议在 `.gitignore` 中加入：
->
-> ```gitignore
-> data/*.xlsx
-> data/_metadata.json
-> !data/.gitkeep
-> ```
-
 ---
 
 ## 快速开始
 
 ### 1. 克隆仓库
 
-把尖括号里的占位符换成你的实际仓库信息：
+在本地一个文件夹下运行：
 
 ```bash
-git clone <your-repo-url>
-cd <your-repo-folder>
-```
-
-例如：
-
-```bash
-git clone https://github.com/your-name/fin-desensitize.git
-cd fin-desensitize
+git clone https://github.com/sebrinazd/AutoMaskFinData.git
+cd AutoMaskFinData
 ```
 
 ### 2. 安装依赖
@@ -114,18 +94,13 @@ cd fin-desensitize
 pip install -r requirements.txt
 ```
 
-如果依赖清单还没准备好，可先用附录中的内容创建 `requirements.txt`。
-
 ### 3. 放入你的真实数据
 
 用你自己的 Excel 文件覆盖 `data/rawdata.xlsx`。
 
 这一步有两个容易踩的点：
 
-- **工作表名称**：脚本默认读取名为 `Sheet1` 的工作表。如果你文件里的工作表叫`明细表` 之类，要么改文件名里的表名，要么运行时加参数：
-  ```bash
-  python sdv_single_sheet_synthesize.py --sheet-names "明细表"
-  ```
+- **工作表名称**：脚本默认读取名为 `Sheet1` 的工作表。如果你文件里的工作表叫`明细表` 之类，建议修改表名。
 - **只支持单个工作表**：当前脚本用高斯 Copula 合成器，一次只处理一张表。传多个表名会直接被拒绝并报错，这是刻意设计，不是 bug。
 
 ### 4. 运行脚本，生成脱敏副本
@@ -140,26 +115,7 @@ python sdv_single_sheet_synthesize.py
 python sdv_single_sheet_synthesize.py --num-rows 500
 ```
 
-运行到中途会出现字段确认界面，输入 `Y` 继续即可（详见下一节）。
-
-## 交互式确认：Y / E / N
-
-脚本会在生成数据**之前**停下来，把每个字段的类型和基础统计打印出来，等你确认：
-
-```
-字段分析结果：工作表「Sheet1」，共 1520 行
-------------------------------------------------------------------------
-1. 索引
-   SDV 类型：id | 读取后类型：int64
-   空值：0 (0.0%) | 唯一值：1520 | 元数据空值设置：未指定
-   标记：无
-2. 摘要
-   SDV 类型：categorical | 读取后类型：object
-   空值：3 (0.2%) | 唯一值：87 | 元数据空值设置：未指定
-   标记：无
-------------------------------------------------------------------------
-
-输入 Y 确认并继续，输入 E 打开 JSON 高级修改，输入 N 取消运行 [Y/E/N]:
+运行到中途会出现字段确认界面，输入 Y 确认并继续，输入 E 打开 JSON 高级修改，输入 N 取消运行 [Y/E/N]:
 ```
 
 | 输入 | 效果 |
@@ -168,15 +124,6 @@ python sdv_single_sheet_synthesize.py --num-rows 500
 | `E` | 用系统默认程序打开 `data/_metadata.json`，改完保存、回车，脚本重新加载并校验，然后回到确认界面（可反复修改） |
 | `N` | 立即终止，不产生任何合成数据 |
 
-注意输出里**只有字段类型和统计量，没有任何真实取值**——这一点和整个工具的立场一致。
-
-想跳过交互（比如放进批处理、定时任务）：
-
-```bash
-python sdv_single_sheet_synthesize.py --no-review
-```
-
-但跳过之前，请至少手动打开一次 `data/_metadata.json`，确认字段类型没被推断错。类型错了，合成出来的数据也就跟着失真了。
 
 ---
 
@@ -185,31 +132,7 @@ python sdv_single_sheet_synthesize.py --no-review
 | 文件 | 内容 | 用途 |
 |---|---|---|
 | `data/rawdata_synthetic.xlsx` | 合成数据，字段名与真实文件一致 | **交给 AI 的那一份** |
-| `data/_metadata.json` | 每个字段的 SDV 类型、主键、是否 PII 等 | 人工核对；用 `--no-review` 前先看一遍 |
-
-`_metadata.json` 可以当配置文件用：如果你的表结构稳定，把修正好的 JSON 保存下来，以后每次运行直接用 `E` 分支或 `--no-review` 复用，不必重复调整。
-
----
-
-## 元数据自动修正了什么
-
-SDV 会根据取值自动推断字段类型，但推断结果不一定符合业务意图。脚本针对两列做了定向修正：
-
-| 字段 | 修正为 | 原因 |
-|---|---|---|
-| `索引` | `id` | 作为标识符处理，只保证唯一性，不参与数值分布拟合。否则会被当成连续数字，合成出荒唐的序号。 |
-| `摘要` | `categorical` | 作为类别采样，从已有取值中挑，而不是自由生成新文本。避免编造出从未发生过的业务摘要。 |
-
-如果这两列被自动检测成了主键，脚本会先摘掉主键标记再改类型——否则会和 `id` / `categorical` 的约束冲突。
-
-**其他字段怎么办？** 走 `E` 分支打开 JSON 手工改。常见情形：
-
-- 日期被识别成 `categorical` → 改成 `datetime`，并补上 `datetime_format`
-- 金额被识别成 `id`（因为每行都不重复）→ 改成 `numerical`，必要时加 `computer_representation` 指明是 `Float` 还是 `Int64`
-- 真正的主键（比如凭证号）→ 显式标成 `id`，并设为主键
-- 客户名称这类标识性文本 → 若追求更彻底的保护，可标 `pii: true`，或干脆在合成前用 `anonymized` 处理
-
-改完按 `E` 时脚本会重新校验，不通过会直接报错提示，不会带着错配置继续跑。
+| `data/_metadata.json` | 每个字段的 SDV 类型、主键、是否 PII 等 | 人工核对 |
 
 ---
 
