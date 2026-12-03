@@ -1,77 +1,257 @@
-# How I Use Claude Code for Data Analysis (Without Exposing My Real Data) ☕
+# 财务数据自动脱敏工具（SDV 版）
 
-Hey there! 👋 This repo contains all the code, data, and prompts from my YouTube video on doing [**privacy-first data analysis with Claude Code**](https://www.youtube.com/watch?v=IPKOx66fogE).
-
-🎥 **Watch the full video tutorial here:** [https://www.youtube.com/watch?v=IPKOx66fogE](https://www.youtube.com/watch?v=IPKOx66fogE)
-
-If you work with real-world datasets (like customer records, employee data, or financial transactions), you already know you can't just upload your CSV to an AI tool and hope for the best. Even running an AI coding agent locally in your terminal still sends data to the cloud to process your requests.
-
-But here's the thing: **as a data analyst, you don't actually need AI to analyze the data *for* you. You just need it to write solid, working analysis code that you can inspect, run and test yourself.**
+> **用合成数据换真实数据，让 AI 只看到"长得像"的样本，看不到一分钱真账。**
+>
+> 思路来自 Thu Vu：作为数据分析师，你并不一定要让 AI 替你分析数据；你可以让它编写可靠、可运行的分析代码，再由自己检查、运行和测试。
+>
+> *As Thu Vu puts it — as a data analyst, you don't actually need AI to analyze the data for you. You just need it to write solid, working analysis code that you can inspect, run and test yourself.*
 
 ---
 
-## 🛠️ How the Workflow Works
+## 目录
 
-In this demo, we pretend we're analyzing 2,000 guest records from a boutique hotel (`hotel_guest_data.csv`), which includes sensitive PII like guest emails, billing addresses, and credit card numbers *(don't worry, the "real" dataset in this repo is 100% fictitious!)*.
-
-Here is the 3-step workflow we use to keep the original data completely out of reach of the AI:
-
-1. **Create a "fake twin" locally (with SDV):**
-   Using a Python library called [Synthetic Data Vault (SDV)](https://docs.sdv.dev/), we learn the statistical patterns of our local dataset and generate a 100-row synthetic proxy (`hotel_guest_data_synthetic.csv`). It has the exact same columns, data types, and structure, just with fake emails, addresses, and card numbers.
-2. **Let Claude Code do the heavy lifting in the cloud:**
-   We open Claude Code in **Cloud mode** (so it has zero access to our local files) and upload *only* the synthetic CSV. Claude writes and tests the exploratory data analysis notebook (`pandas` + `Plotly`) and builds a live preview dashboard against the fake data.
-3. **Run the code locally on the real data:**
-   We download the notebook and `requirements.txt` to our computer, swap the file path from the synthetic CSV to the real dataset, and run/ test the code locally. Remove, add or change the code to your heart's content 😌.
-
-> 💡 **Pro tip:** Even with synthetic data, only share the minimum columns you actually need to answer your questions. If you don't need credit card numbers for your analysis, drop those columns before uploading!
+- [为什么需要这个工具](#为什么需要这个工具)
+- [三步工作流](#三步工作流)
+- [目录结构](#目录结构)
+- [快速开始](#快速开始)
+- [交互式确认：Y / E / N](#交互式确认y--e--n)
+- [命令行参数](#命令行参数)
+- [输出文件说明](#输出文件说明)
+- [第 2 步的正确姿势：怎么让 AI 基于脱敏副本写代码](#第-2-步的正确姿势怎么让-ai-基于脱敏副本写代码)
+- [元数据自动修正了什么](#元数据自动修正了什么)
+- [常见问题](#常见问题)
+- [安全与合规提醒](#安全与合规提醒)
+- [附录：requirements.txt](#附录requirementstxt)
 
 ---
 
-## 💬 Exact Prompts I Used in Claude Code
+## 为什么需要这个工具
 
-In the video, I used **Claude Code on the Cloud** and attached `hotel_guest_data_synthetic.csv`.
+财务数据几乎没法直接丢给 AI：客户名称、身份证号、银行账号、工资、成本明细、合同金额……每一样都是敏感信息。而"把数据交给 AI 帮我写分析"这个动作，本身就是一次数据出境。
 
-### Prompt 1: Build the EDA Notebook & Dashboard
-```text
-Create a Jupyter notebook to explore this hotel guest data. Use pandas and Plotly (or any other package or library you prefer).
+这个工具解开困局的方式很朴素：**给 AI 一份"假的但结构完全一样"的数据**。
 
-1. Firstly, I want to know how many nights our guests usually stay at our hotel.
-2. Secondly, I'm curious what are the most common email domains of our guests.
-3. Identify how many regular individual household customers and how many high-volume corporate office accounts we have in our data.
+真实数据始终留在这台电脑上。AI 面对的是由 SDV（Synthetic Data Vault）用高斯 Copula 模型学出来的合成副本——字段名、数据类型、取值范围、字段之间的相关性都对得上，但每一行都是新造的，不对应任何一个真实客户或真实凭证。AI 据此写出的代码，拿回来在你的真实文件上跑，结果照样成立。
 
-Add code comments to walk the reader through, and mention all the gotchas and data warnings (such as missing values or invalid data). Finally, generate a live dashboard for me to look at the results.
+换句话说：**脱敏的是数据，不是分析能力。**
+
+---
+
+## 三步工作流
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 第 1 步  创建脱敏副本                                        │
+│ 本地真实数据 data/rawdata.xlsx                               │
+│        ↓  本脚本（SDV 合成）                                 │
+│ 合成副本 data/rawdata_synthetic.xlsx  ← 可以放心交给 AI      │
+└─────────────────────────────────────────────────────────────┘
+                          ↓
+┌─────────────────────────────────────────────────────────────┐
+│ 第 2 步  AI 在副本上开发代码                                 │
+│ 把合成副本 + 你的需求发给 AI                                 │
+│        ↓                                                     │
+│ 拿到 Python 脚本 或 Power Query 的 M 语言代码                │
+└─────────────────────────────────────────────────────────────┘
+                          ↓
+┌─────────────────────────────────────────────────────────────┐
+│ 第 3 步  本地跑真实数据                                      │
+│ 自己审一遍代码 → 把路径指回真实文件 → 运行 → 核对结果        │
+│ 真实数据自始至终没有离开本机                                 │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-### Prompt 2: Grab the `requirements.txt`
-When I first ran the downloaded notebook locally, I hit a missing `nbformat` error for rendering Plotly charts, so I asked Claude Code for the exact dependency file:
+关键前提：**第 1 步产出的合成副本，必须先由你本人核对过字段类型和取值形态**，确认它"看起来像真的"，第 2 步 AI 写出来的代码才有意义。本脚本为此内置了交互式确认环节（见下文）。
 
-```text
-Please give me a requirements.txt file with the required packages to run this notebook.
+---
+
+## 目录结构
+
+```
+<your-repo-folder>/
+├── sdv_single_sheet_synthesize.py   # 主脚本：生成合成数据
+├── requirements.txt                 # 依赖清单
+├── README.md                        # 本文件
+└── data/
+    ├── rawdata.xlsx                 # ← 你的真实数据（自己放进来，不要提交到仓库）
+    ├── rawdata_synthetic.xlsx       # 合成副本（脚本生成）
+    └── _metadata.json               # 字段元数据（脚本生成，可手工编辑）
 ```
 
----
-
-## 🚀 Try It Yourself
-
-1. **Clone this repo:**
-   ```bash
-   git clone <your-repo-url>
-   cd <your-repo-folder>
-   ```
-
-2. **Install the required packages:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Explore the notebooks:**
-   - **Synthetic Data Generation Notebook (`sdv`):** Walks through loading the CSV with SDV's `CSVHandler`, auto-detecting table metadata, fixing a misidentified column (`billing_address` detected as `id` instead of `address`), fitting the `GaussianCopulaSynthesizer`, and sampling 100 synthetic rows.
-   - **Hotel Guest Analysis Notebook:** The self-contained notebook generated by Claude Code, complete with data quality checks, length-of-stay buckets, email domain breakdowns, and repeat household vs. corporate account analysis. Just point the data path to `hotel_guest_data.csv`, restart your kernel, and run all cells!
+> ⚠️ `data/` 下的真实数据文件**不要提交到 Git**。建议在 `.gitignore` 中加入：
+>
+> ```gitignore
+> data/*.xlsx
+> data/_metadata.json
+> !data/.gitkeep
+> ```
 
 ---
 
-## 🔗 Useful Links
-- [My YouTube Video Tutorial](https://www.youtube.com/watch?v=IPKOx66fogE)
-- [Synthetic Data Vault (SDV) Docs](https://docs.sdv.dev/)
-- [SDV Gaussian Copula Synthesizer](https://docs.sdv.dev/sdv/modeling/single-table-synthesizers/gaussiancopulasynthesizer)
-- [Claude Code Documentation](https://docs.anthropic.com/en/docs/claude-code)
+## 快速开始
+
+### 1. 克隆仓库
+
+把尖括号里的占位符换成你的实际仓库信息：
+
+```bash
+git clone <your-repo-url>
+cd <your-repo-folder>
+```
+
+例如：
+
+```bash
+git clone https://github.com/your-name/fin-desensitize.git
+cd fin-desensitize
+```
+
+### 2. 安装依赖
+
+在项目目录下运行：
+
+```bash
+pip install -r requirements.txt
+```
+
+如果依赖清单还没准备好，可先用附录中的内容创建 `requirements.txt`。
+
+### 3. 放入你的真实数据
+
+用你自己的 Excel 文件覆盖 `data/rawdata.xlsx`。
+
+这一步有两个容易踩的点：
+
+- **工作表名称**：脚本默认读取名为 `Sheet1` 的工作表。如果你文件里的工作表叫`明细表` 之类，要么改文件名里的表名，要么运行时加参数：
+  ```bash
+  python sdv_single_sheet_synthesize.py --sheet-names "明细表"
+  ```
+- **只支持单个工作表**：当前脚本用高斯 Copula 合成器，一次只处理一张表。传多个表名会直接被拒绝并报错，这是刻意设计，不是 bug。
+
+### 4. 运行脚本，生成脱敏副本
+
+```bash
+python sdv_single_sheet_synthesize.py
+```
+
+默认生成 **100 行** 合成数据。需要别的行数：
+
+```bash
+python sdv_single_sheet_synthesize.py --num-rows 500
+```
+
+运行到中途会出现字段确认界面，输入 `Y` 继续即可（详见下一节）。
+
+## 交互式确认：Y / E / N
+
+脚本会在生成数据**之前**停下来，把每个字段的类型和基础统计打印出来，等你确认：
+
+```
+字段分析结果：工作表「Sheet1」，共 1520 行
+------------------------------------------------------------------------
+1. 索引
+   SDV 类型：id | 读取后类型：int64
+   空值：0 (0.0%) | 唯一值：1520 | 元数据空值设置：未指定
+   标记：无
+2. 摘要
+   SDV 类型：categorical | 读取后类型：object
+   空值：3 (0.2%) | 唯一值：87 | 元数据空值设置：未指定
+   标记：无
+------------------------------------------------------------------------
+
+输入 Y 确认并继续，输入 E 打开 JSON 高级修改，输入 N 取消运行 [Y/E/N]:
+```
+
+| 输入 | 效果 |
+|:---:|---|
+| `Y` | 校验通过后继续训练并生成数据 |
+| `E` | 用系统默认程序打开 `data/_metadata.json`，改完保存、回车，脚本重新加载并校验，然后回到确认界面（可反复修改） |
+| `N` | 立即终止，不产生任何合成数据 |
+
+注意输出里**只有字段类型和统计量，没有任何真实取值**——这一点和整个工具的立场一致。
+
+想跳过交互（比如放进批处理、定时任务）：
+
+```bash
+python sdv_single_sheet_synthesize.py --no-review
+```
+
+但跳过之前，请至少手动打开一次 `data/_metadata.json`，确认字段类型没被推断错。类型错了，合成出来的数据也就跟着失真了。
+
+---
+
+## 输出文件说明
+
+| 文件 | 内容 | 用途 |
+|---|---|---|
+| `data/rawdata_synthetic.xlsx` | 合成数据，字段名与真实文件一致 | **交给 AI 的那一份** |
+| `data/_metadata.json` | 每个字段的 SDV 类型、主键、是否 PII 等 | 人工核对；用 `--no-review` 前先看一遍 |
+
+`_metadata.json` 可以当配置文件用：如果你的表结构稳定，把修正好的 JSON 保存下来，以后每次运行直接用 `E` 分支或 `--no-review` 复用，不必重复调整。
+
+---
+
+## 元数据自动修正了什么
+
+SDV 会根据取值自动推断字段类型，但推断结果不一定符合业务意图。脚本针对两列做了定向修正：
+
+| 字段 | 修正为 | 原因 |
+|---|---|---|
+| `索引` | `id` | 作为标识符处理，只保证唯一性，不参与数值分布拟合。否则会被当成连续数字，合成出荒唐的序号。 |
+| `摘要` | `categorical` | 作为类别采样，从已有取值中挑，而不是自由生成新文本。避免编造出从未发生过的业务摘要。 |
+
+如果这两列被自动检测成了主键，脚本会先摘掉主键标记再改类型——否则会和 `id` / `categorical` 的约束冲突。
+
+**其他字段怎么办？** 走 `E` 分支打开 JSON 手工改。常见情形：
+
+- 日期被识别成 `categorical` → 改成 `datetime`，并补上 `datetime_format`
+- 金额被识别成 `id`（因为每行都不重复）→ 改成 `numerical`，必要时加 `computer_representation` 指明是 `Float` 还是 `Int64`
+- 真正的主键（比如凭证号）→ 显式标成 `id`，并设为主键
+- 客户名称这类标识性文本 → 若追求更彻底的保护，可标 `pii: true`，或干脆在合成前用 `anonymized` 处理
+
+改完按 `E` 时脚本会重新校验，不通过会直接报错提示，不会带着错配置继续跑。
+
+---
+
+## 常见问题
+
+**Q：报错 "GaussianCopulaSynthesizer 在此脚本中只处理一个工作表"**
+`--sheet-names` 传了多个表名。改成只留一个。如果确实要多表联合生成，需要换用 SDV 的多表合成器（`HMASynthesizer`），那属于另一套配置。
+
+**Q：报错 KeyError 或提示工作表不存在**
+`data/rawdata.xlsx` 里的实际工作表名不是 `Sheet1`。用 `--sheet-names` 指定正确名称，注意不要写成文件名。
+
+**Q：生成的数据行数和真实数据差太远，会影响分析吗**
+不影响代码逻辑，但会略微影响"看起来像不像"。`--num-rows` 可以设成和真实数据接近甚至更多——样本量越大，字段间相关性保留得越好，AI 写出的聚合逻辑也越可信。
+
+**Q：`索引` 列是连续递增的，合成出来会重复吗**
+标成 `id` 后，SDV 保证列内唯一，但**不保证连续递增**，也不会与真实序号对应。如果你的下游逻辑依赖"序号连续"，请改用真实数据重排，或在代码里用 `reset_index()` 自建行号。
+
+**Q：合成数据能直接对外发布或用于统计报表吗**
+不建议。它的目的是"骗过 AI 的眼睛"，不是"替代真实统计"。任何需要真实准确性的场合（审计、报税、管理决策）都必须用真实数据。
+
+**Q：跑得慢 / 内存占用高**
+高斯 Copula 的训练开销随列数和行数增长。数据量很大时，可以先只保留分析所需的列再生成，或者降低 `--num-rows` 试跑一次确认流程通，再放大。
+
+**Q：中文路径或中文表头报编码错误**
+确保 Excel 文件本身没有损坏，并尽量用 Python 3.9+。若在 Windows 终端输出中文乱码，先执行 `chcp 65001` 切到 UTF-8。
+
+---
+
+## 安全与合规提醒
+
+这个工具降低的是**风险**，不是**责任**。交出去之前，请自己确认三件事：
+
+1. **检查合成文件有没有意外泄露真实值。** 高基数、几乎每行都不同的列（身份证号、账号、手机号、自由文本备注）最容易把真实取值"记住"并原样采样出来。生成后建议抽几列做一次比对：把合成文件某列的全部取值与真实文件求交集，交集应为空或极少。命中率高，说明该列不该用 `categorical`，应改成 `id` 或直接删列。
+
+2. **`_metadata.json` 里可能含有真实取值范围。** 某些类型的元数据会记录枚举值、最小值/最大值。如果这份 JSON 要给别人看，先检查一遍。
+
+3. **确认使用场景的合规要求。** 内部规范、行业监管、客户合同对"数据出境"的定义各不相同，有些要求脱敏必须可逆、可审计、留痕。合成数据通常满足"不可还原"，但也意味着无法回溯到原始记录——这正是它的价值，也可能在某些审计场景下成为限制。
+
+---
+
+## 致谢
+
+- 方法论启发：[Thu Vu](https://www.youtube.com/@thuvu5) —— "让 AI 写代码，而不是让 AI 看数据"
+- 合成数据引擎：[SDV (Synthetic Data Vault)](https://sdv.dev/)
+
